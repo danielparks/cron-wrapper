@@ -27,9 +27,12 @@ use termcolor::WriteColor;
 /// This tries to log errors encountered after logging is started, and returns
 /// all errors to [`main()`] to be outputted nicely.
 pub fn run(global: &Params, params: &RunParams) -> anyhow::Result<i32> {
+    // This should never panic; clap requires at least one value.
+    let (command, args) =
+        params.command.split_first().expect("command required");
     let command = Command {
-        command: params.command.clone(),
-        args: params.args.clone(),
+        command: command.clone(),
+        args: args.to_vec(),
         combine_streams: params.combine_output,
         run_timeout: params.run_timeout.into(),
         idle_timeout: params.idle_timeout.into(),
@@ -249,7 +252,8 @@ fn generate_lock_name(params: &RunParams) -> OsString {
 
     // 64 char hash, hyphen, ".lock", + binary name
     let mut name = OsString::with_capacity(100);
-    let binary: &Path = params.command.as_ref();
+    // Clap requires there always be one value:
+    let binary: &Path = params.command[0].as_ref();
     if let Some(bin_name) = binary.file_name() {
         // Worst case, bin_name is "" or ".".
         name.push(bin_name);

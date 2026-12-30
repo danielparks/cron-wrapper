@@ -85,12 +85,9 @@ pub enum Action {
 #[derive(Debug, Args)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct RunParams {
-    /// The executable to run.
-    pub command: OsString,
-
-    /// Arguments to pass to the executable.
-    #[clap(allow_hyphen_values = true)]
-    pub args: Vec<OsString>,
+    /// The executable to run and its arguments.
+    #[clap(required = true, trailing_var_arg = true, num_args = 1..)]
+    pub command: Vec<OsString>,
 
     /// Pass through output if the child wrote to stderr.
     #[clap(short = 'E', long)]
@@ -275,11 +272,14 @@ impl RunParams {
 
 impl<'a> WordIteratorSource<'a> for RunParams {
     fn first(&self) -> &OsString {
-        &self.command
+        // Param requirements ensure at least one value.
+        &self.command[0]
     }
 
     fn iter(&'a self) -> std::slice::Iter<'a, OsString> {
-        self.args.iter()
+        let mut iter = self.command.iter();
+        iter.next();
+        iter
     }
 }
 
@@ -451,8 +451,7 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args.len() == 0);
+        check!(run_params.command == ["command"]);
     }
 
     #[test]
@@ -467,8 +466,7 @@ mod tests {
         );
         check!(params.verbose == 2);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args.len() == 0);
+        check!(run_params.command == ["command"]);
     }
 
     #[test]
@@ -508,8 +506,7 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args == ["--foo"]);
+        check!(run_params.command == ["command", "--foo"]);
     }
 
     #[test]
@@ -525,8 +522,7 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args == ["-f"]);
+        check!(run_params.command == ["command", "-f"]);
     }
 
     #[test]
@@ -543,12 +539,10 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args == ["-f", "--foo"]);
+        check!(run_params.command == ["command", "-f", "--foo"]);
     }
 
     #[test]
-    #[ignore = "clap doesn’t stop parsing after first non-flag."]
     fn args_our_long_option_after_command() {
         assert!(
             let Ok(params) = Params::try_parse_from([
@@ -561,13 +555,11 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args == ["--on-error"]);
+        check!(run_params.command == ["command", "--on-error"]);
         check!(run_params.on_error == false);
     }
 
     #[test]
-    #[ignore = "clap doesn’t stop parsing after first non-flag"]
     fn args_our_same_long_option_after_command() {
         assert!(
             let Ok(params) = Params::try_parse_from([
@@ -580,12 +572,10 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args == ["--verbose"]);
+        check!(run_params.command == ["command", "--verbose"]);
     }
 
     #[test]
-    #[ignore = "clap doesn’t stop parsing after first non-flag."]
     fn args_our_short_option_after_command() {
         assert!(
             let Ok(params) = Params::try_parse_from([
@@ -598,13 +588,11 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args == ["-E"]);
+        check!(run_params.command == ["command", "-E"]);
         check!(run_params.on_error == false);
     }
 
     #[test]
-    #[ignore = "clap doesn’t stop parsing after first non-flag."]
     fn args_our_same_short_option_after_command() {
         assert!(
             let Ok(params) = Params::try_parse_from([
@@ -617,8 +605,7 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args == ["-v"]);
+        check!(run_params.command == ["command", "-v"]);
     }
 
     #[test]
@@ -638,8 +625,10 @@ mod tests {
         );
         check!(params.verbose == 1);
         assert!(let Action::Run(run_params) = params.action);
-        check!(run_params.command == PathBuf::from("command"));
-        check!(run_params.args == ["-abc", "foo", "--", "-s", "--bar"]);
+        check!(
+            run_params.command
+                == ["command", "-abc", "foo", "--", "-s", "--bar"]
+        );
     }
 
     #[test]
